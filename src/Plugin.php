@@ -60,7 +60,7 @@ class Plugin extends BasePlugin
                 $entry->getIsDraft() ||
                 $entry->getIsRevision() ||
                 !$entry->section ||
-                in_array($entry->section->handle, $settings->getExcludedSectionHandles(), true) ||
+                in_array($entry->section->handle, $settings->excludedSections, true) ||
                 $entry->site->language !== $settings->sourceLanguage
             ) {
                 return;

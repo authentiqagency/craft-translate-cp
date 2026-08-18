@@ -1,44 +1,29 @@
 {% import '_includes/forms.twig' as forms %}
 
-{{ forms.autosuggestField({
-    label: 'Translate Endpoint URL'|t('translate'),
-    instructions: 'The craft-translate `/api/translate` endpoint URL.'|t('translate'),
-    id: 'endpointUrl',
-    name: 'endpointUrl',
-    suggestEnvVars: true,
-    value: settings.endpointUrl,
-    errors: settings.getErrors('endpointUrl'),
-    required: true,
-}) }}
+{% set languageOptions = craft.app.sites.getAllSites()
+    |map(site => site.language)
+    |unique
+    |map(lang => {value: lang, label: lang}) %}
 
-{{ forms.autosuggestField({
-    label: 'Translate Token'|t('translate'),
-    instructions: 'Shared secret sent as the `x-token` header - must match the endpoint\'s configured translate token.'|t('translate'),
-    id: 'token',
-    name: 'token',
-    suggestEnvVars: true,
-    value: settings.token,
-    errors: settings.getErrors('token'),
-    required: true,
-}) }}
+{% set sectionOptions = craft.app.entries.getAllSections()
+    |map(section => {value: section.handle, label: section.name}) %}
 
-{{ forms.textField({
+{{ forms.selectField({
     label: 'Source Language'|t('translate'),
-    instructions: 'The site language (as set on the site itself) considered the translation source. The button only appears when editing an entry on a matching site.'|t('translate'),
+    instructions: 'The site language considered the translation source. The button only appears when editing an entry on a matching site.'|t('translate'),
     id: 'sourceLanguage',
     name: 'sourceLanguage',
+    options: languageOptions,
     value: settings.sourceLanguage,
     errors: settings.getErrors('sourceLanguage'),
     required: true,
-    placeholder: 'de',
 }) }}
 
-{{ forms.textField({
+{{ forms.checkboxSelectField({
     label: 'Excluded Sections'|t('translate'),
-    instructions: 'Comma-separated section handles to never show the button on - e.g. a staff directory whose names/personal fields shouldn\'t be machine translated.'|t('translate'),
-    id: 'excludedSections',
+    instructions: 'Sections to never show the button on - e.g. a staff directory whose names/personal fields shouldn\'t be machine translated.'|t('translate'),
     name: 'excludedSections',
-    value: settings.excludedSections,
+    options: sectionOptions,
+    values: settings.excludedSections,
     errors: settings.getErrors('excludedSections'),
-    placeholder: 'employees',
 }) }}

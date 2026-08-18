@@ -8,14 +8,16 @@ use craft\helpers\App;
 class Settings extends Model
 {
     /**
-     * The craft-translate `/api/translate` endpoint URL. May reference an
-     * environment variable, e.g. `$TRANSLATE_ENDPOINT_URL`.
+     * The craft-translate `/api/translate` endpoint URL. Not exposed in the
+     * CP settings form - set via `config/translate.php` (or an environment
+     * variable referenced from it), since it's deploy-time configuration,
+     * not something an editor would ever hand-type.
      */
     public string $endpointUrl = '';
 
     /**
-     * Shared secret sent as the `x-token` header. May reference an
-     * environment variable, e.g. `$TRANSLATE_TOKEN`.
+     * Shared secret sent as the `x-token` header. Same reasoning as
+     * endpointUrl: config-file/env-var only, not in the CP form.
      */
     public string $token = '';
 
@@ -27,11 +29,12 @@ class Settings extends Model
     public string $sourceLanguage = 'de';
 
     /**
-     * Comma-separated section handles to never show the button on (e.g. a
-     * staff directory whose names/personal fields shouldn't be machine
-     * translated).
+     * Section handles to never show the button on (e.g. a staff directory
+     * whose names/personal fields shouldn't be machine translated).
+     *
+     * @var string[]
      */
-    public string $excludedSections = '';
+    public array $excludedSections = [];
 
     public function getParsedEndpointUrl(): string
     {
@@ -43,18 +46,10 @@ class Settings extends Model
         return (string) App::parseEnv($this->token);
     }
 
-    /**
-     * @return string[]
-     */
-    public function getExcludedSectionHandles(): array
-    {
-        return array_filter(array_map('trim', explode(',', $this->excludedSections)));
-    }
-
     protected function defineRules(): array
     {
         return [
-            [['endpointUrl', 'token', 'sourceLanguage'], 'required'],
+            [['sourceLanguage'], 'required'],
         ];
     }
 }
