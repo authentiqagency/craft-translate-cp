@@ -29,6 +29,10 @@ package:
 composer require authentiqagency/craft-translate-cp
 ```
 
+This is a private repository, so whatever runs Composer needs SSH access to
+it. Under ddev, run `ddev auth ssh` once (interactively, in a real terminal)
+to forward your host SSH agent into the container.
+
 Then install the plugin (`php craft plugin/install translate`, or via the
 Control Panel's Settings → Plugins), and configure it under
 **Settings → Translate**:
