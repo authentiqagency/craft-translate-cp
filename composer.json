@@ -1,0 +1,38 @@
+{
+    "name": "authentiqagency/craft-translate-cp",
+    "description": "Adds a \"Translate now\" button to the Craft entry edit page that manually triggers a craft-translate (DeepL) translation run for that entry.",
+    "type": "craft-plugin",
+    "license": "proprietary",
+    "keywords": [
+        "craft",
+        "cms",
+        "craftcms",
+        "craft-plugin",
+        "translate",
+        "deepl"
+    ],
+    "authors": [
+        {
+            "name": "Mike Züger",
+            "email": "mike@authentiq.ch",
+            "homepage": "https://www.authentiq.ch/"
+        }
+    ],
+    "require": {
+        "php": "^8.1",
+        "craftcms/cms": "^5.0.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "authentiqagency\\translate\\": "src/"
+        }
+    },
+    "extra": {
+        "handle": "translate",
+        "name": "Translate",
+        "developer": "Authentiq",
+        "developerUrl": "https://www.authentiq.ch/",
+        "documentationUrl": "https://github.com/authentiqagency/craft-translate-cp",
+        "class": "authentiqagency\\translate\\Plugin"
+    }
+}
