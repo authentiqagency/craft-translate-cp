@@ -6,13 +6,78 @@ use authentiqagency\translate\models\Settings;
 use authentiqagency\translate\Plugin;
 use Craft;
 use craft\elements\Entry;
+use craft\fieldlayoutelements\CustomField;
 use craft\web\Controller;
 use Throwable;
+use yii\base\InvalidArgumentException;
 use yii\web\Response;
 
 class TranslateController extends Controller
 {
-    protected array|bool|int $allowAnonymous = false;
+    // field-types is called by craft-translate itself (server-to-server,
+    // authenticated via the GraphQL schema token below), not from a
+    // logged-in CP session - trigger still requires one.
+    protected array|bool|int $allowAnonymous = ['field-types'];
+
+    /**
+     * Returns every field in the project with its underlying Craft field
+     * type (e.g. `craft\ckeditor\Field`, `craft\fields\PlainText`), so
+     * craft-translate can classify which fields are translatable content
+     * without needing a hand-maintained field-name whitelist per project.
+     *
+     * Authenticated via the same GraphQL schema token craft-translate
+     * already holds, sent as `Authorization: Bearer <token>` - no separate
+     * secret to configure.
+     */
+    public function actionFieldTypes(): Response
+    {
+        $this->requireAcceptsJson();
+
+        $authHeader = Craft::$app->getRequest()->getHeaders()->get('Authorization', '');
+        $token = preg_replace('/^Bearer\s+/i', '', (string) $authHeader);
+
+        try {
+            Craft::$app->getGql()->getTokenByAccessToken($token);
+        } catch (InvalidArgumentException) {
+            $this->response->setStatusCode(401);
+
+            return $this->asJson(['message' => 'Invalid token.']);
+        }
+
+        // Walk every entry type's field layout rather than the global fields
+        // list: Craft 5 lets a reused field (e.g. one shared "Rich Text"
+        // field) be given a different handle per layout, and it's that
+        // per-layout handle - not the field's own global handle - that
+        // shows up in GraphQL. Includes Matrix nested "entry types" too,
+        // since craft\services\Entries::getAllEntryTypes() covers those.
+        $fields = [];
+        $seenHandles = [];
+
+        foreach (Craft::$app->getEntries()->getAllEntryTypes() as $entryType) {
+            foreach ($entryType->getFieldLayout()->getElementsByType(CustomField::class) as $layoutField) {
+                $handle = $layoutField->attribute();
+
+                if ($handle === '' || isset($seenHandles[$handle])) {
+                    continue;
+                }
+
+                try {
+                    $field = $layoutField->getField();
+                } catch (Throwable) {
+                    continue;
+                }
+
+                $seenHandles[$handle] = true;
+                $fields[] = [
+                    'handle' => $handle,
+                    'name' => $field->name,
+                    'type' => get_class($field),
+                ];
+            }
+        }
+
+        return $this->asJson(['fields' => $fields]);
+    }
 
     public function actionTrigger(): Response
     {
