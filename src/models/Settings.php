@@ -57,7 +57,7 @@ class Settings extends Model
      * craft-translate side; see PROVIDERS[...]['apiKeyUrl'] for where to
      * create one.
      */
-    public string $translateProvider = 'deepl';
+    public string $translateProvider = 'azure';
 
     /**
      * The site language (craft\models\Site::$language) considered the
