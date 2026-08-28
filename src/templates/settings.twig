@@ -8,6 +8,39 @@
 {% set sectionOptions = craft.app.entries.getAllSections()
     |map(section => {value: section.handle, label: section.name}) %}
 
+{% set providerOptions = [] %}
+{% for key, provider in settings.providers %}
+    {% set providerOptions = providerOptions|merge([{value: key, label: provider.label}]) %}
+{% endfor %}
+
+{{ forms.selectField({
+    label: 'Translation Provider'|t('translate'),
+    instructions: 'Which translation engine craft-translate uses for this entry - selects the `/api/translate/{provider}` route on the frontend. The matching API key must already be configured there as an environment variable.'|t('translate'),
+    id: 'translateProvider',
+    name: 'translateProvider',
+    options: providerOptions,
+    value: settings.translateProvider,
+    errors: settings.getErrors('translateProvider'),
+    required: true,
+}) }}
+
+<div class="field">
+    <div class="heading">
+        <label>{{ 'Available Providers'|t('translate') }}</label>
+    </div>
+    <div class="instructions">
+        <ul>
+            {% for key, provider in settings.providers %}
+                <li>
+                    <strong>{{ provider.label }}</strong>{{ key == settings.translateProvider ? ' — ' ~ ('currently active'|t('translate')) : '' }}:
+                    {{ provider.description }}
+                    {{ ('[' ~ ('Create an API key'|t('translate')) ~ '](' ~ provider.apiKeyUrl ~ ')')|md(inlineOnly = true) }}
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
 {{ forms.selectField({
     label: 'Source Language'|t('translate'),
     instructions: 'The site language considered the translation source. The button only appears when editing an entry on a matching site.'|t('translate'),

@@ -2,8 +2,10 @@
 
 Adds a **"Translate now"** button to the Craft entry edit page, which
 manually triggers a [craft-translate](https://github.com/authentiqagency/craft-translate)
-(DeepL) translation run for that entry - even when its content hasn't
-changed, bypassing craft-translate's unchanged-content guard.
+translation run for that entry - even when its content hasn't changed,
+bypassing craft-translate's unchanged-content guard. Which translation
+provider is used (DeepL, Claude, Azure Translator) is configurable in the
+plugin settings.
 
 The button is shown on every section except those listed in the plugin's
 "Excluded Sections" setting, and only when editing an entry on the
@@ -34,16 +36,34 @@ it. Under ddev, run `ddev auth ssh` once (interactively, in a real terminal)
 to forward your host SSH agent into the container.
 
 Then install the plugin (`php craft plugin/install translate`, or via the
-Control Panel's Settings → Plugins), and configure it under
-**Settings → Translate**:
+Control Panel's Settings → Plugins).
 
-- **Translate Endpoint URL** - the craft-translate `/api/translate` URL. Can
-  be a literal value or an environment variable reference, e.g.
-  `$TRANSLATE_ENDPOINT_URL`.
-- **Translate Token** - shared secret sent as the `x-token` header; must
-  match the endpoint's configured translate token. Same env-var-reference
-  support.
+Two settings are deploy-time only, set via `config/translate.php` (or an
+environment variable referenced from it) rather than the CP form, since
+they're not something an editor should hand-type:
+
+- **`endpointUrl`** - the craft-translate **base** URL, e.g.
+  `$TRANSLATE_ENDPOINT_URL` resolving to `https://vendomat.ch/api/translate`.
+  The selected provider's route segment is appended automatically
+  (`/deepl`, `/claude`, `/azure`, ...) - see `Settings::getProviderEndpointUrl()`.
+- **`token`** - shared secret sent as the `x-token` header; must match the
+  endpoint's configured translate token. Same env-var-reference support.
+
+The rest is configurable under **Settings → Translate** in the Control
+Panel:
+
+- **Translation Provider** - which craft-translate route/engine to use
+  (DeepL, Claude, Azure Translator - see `Settings::PROVIDERS`). The
+  settings screen shows a short description and a link to where to create
+  an API key for each; the key itself is configured as an env var on the
+  craft-translate side, not here.
 - **Source Language** - the site language considered the translation
   source. Defaults to `de`.
 - **Excluded Sections** - comma-separated section handles to never show the
   button on (e.g. a staff directory).
+
+Note: this setting only affects the manual **"Translate now"** button. The
+automatic on-save translation is fired by the separate `craftcms/webhooks`
+plugin, whose webhook target URL is configured independently under
+**Settings → Webhooks** - keep it pointed at the same
+`{endpointUrl}/{provider}` when you switch providers here.

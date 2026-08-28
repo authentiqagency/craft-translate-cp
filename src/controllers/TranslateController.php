@@ -111,7 +111,7 @@ class TranslateController extends Controller
             return $this->asFailure('Entry not found.');
         }
 
-        $endpoint = $settings->getParsedEndpointUrl();
+        $endpoint = $settings->getProviderEndpointUrl();
         $token = $settings->getParsedToken();
 
         if (!$endpoint || !$token) {

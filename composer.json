@@ -1,6 +1,6 @@
 {
     "name": "authentiqagency/craft-translate-cp",
-    "description": "Adds a \"Translate now\" button to the Craft entry edit page that manually triggers a craft-translate (DeepL) translation run for that entry.",
+    "description": "Adds a \"Translate now\" button to the Craft entry edit page that manually triggers a craft-translate translation run for that entry, via a configurable provider (DeepL, Claude, Azure).",
     "type": "craft-plugin",
     "license": "proprietary",
     "keywords": [
@@ -9,7 +9,9 @@
         "craftcms",
         "craft-plugin",
         "translate",
-        "deepl"
+        "deepl",
+        "claude",
+        "azure"
     ],
     "authors": [
         {

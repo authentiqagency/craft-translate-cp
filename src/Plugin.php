@@ -12,9 +12,11 @@ use yii\base\Event;
 
 /**
  * Adds a "Translate now" button to the entry edit page, which manually
- * re-triggers a craft-translate (DeepL) translation run for that entry even
- * when its content hasn't changed - bypassing craft-translate's
- * unchanged-content guard via `force: true`.
+ * re-triggers a craft-translate translation run for that entry even when
+ * its content hasn't changed - bypassing craft-translate's
+ * unchanged-content guard via `force: true`. Which translation provider
+ * (DeepL, Claude, Azure, ...) is used is configurable in the plugin
+ * settings - see Settings::PROVIDERS.
  *
  * Shown for every section except those listed in the "Excluded Sections"
  * setting. craft-translate itself additionally requires the section/entry
