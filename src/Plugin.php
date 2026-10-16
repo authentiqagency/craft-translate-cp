@@ -87,7 +87,7 @@ class Plugin extends BasePlugin
 
             $targetSitesJson = Json::encode($targetSites);
             $messages = Json::encode([
-                'translating' => Craft::t('translate', 'Translating {site} ({current}/{total})…'),
+                'translating' => Craft::t('translate', 'Translating {site} ({current}/{total})'),
                 'finished' => Craft::t('translate', 'Translation finished: {sites}. Reload the page to see the changes.'),
                 'failed' => Craft::t('translate', 'Translation failed for {sites}'),
             ]);
@@ -112,7 +112,7 @@ class Plugin extends BasePlugin
         e.preventDefault();
         if (btn.disabled) return;
         btn.disabled = true;
-        spinner.classList.remove('hidden');
+        spinner.style.display = 'inline-flex';
 
         var done = [];
         var failed = [];
@@ -136,7 +136,7 @@ class Plugin extends BasePlugin
             }
         }
 
-        spinner.classList.add('hidden');
+        spinner.style.display = 'none';
         label.textContent = originalLabel;
         btn.disabled = false;
 
@@ -153,10 +153,13 @@ JS);
             $event->html .= $view->renderString(<<<TWIG
                 <button type="button" id="translate-now-btn" class="btn">
                     <div class="inline-flex" style="align-items: center; gap: 8px;">
-                        <div class="spinner hidden" style="width: 16px; height: 16px;">
+                        <div class="label">{{ "Translate now"|t('translate') }}</div>
+                        {# Craft hides any .spinner inside a .btn that isn't .loading
+                           (which would also hide the label), so this one is shown
+                           and hidden via an inline display style instead. #}
+                        <div class="spinner" style="display: none; --size: 14px; width: 14px; height: 14px;">
                             <span class="visually-hidden">{{ "Loading"|t('app') }}</span>
                         </div>
-                        <div class="label">{{ "Translate now"|t('translate') }}</div>
                     </div>
                 </button>
                 TWIG
