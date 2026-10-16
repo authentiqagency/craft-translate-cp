@@ -118,30 +118,63 @@ class TranslateController extends Controller
             return $this->asFailure('Translate endpoint/token not configured - check the plugin settings.');
         }
 
+        // With a target site the button translates one site at a time and
+        // waits for each to be saved, so it can show progress until the whole
+        // run is done. One site (translate + Craft save) stays well under the
+        // timeouts; all sites in one request didn't.
+        $targetSiteId = Craft::$app->getRequest()->getBodyParam('siteId');
+        $payload = [
+            'name' => 'afterSave',
+            'senderClass' => 'craft\\elements\\Entry',
+            'force' => true,
+            'sender' => [
+                'canonicalId' => $entry->canonicalId ?: $entry->id,
+                'siteId' => $sourceSite->id,
+                'ref' => $entry->ref,
+                'isRevision' => false,
+                'isDraft' => false,
+            ],
+        ];
+
+        if ($targetSiteId) {
+            $payload['wait'] = true;
+            $payload['targetSiteIds'] = [(int) $targetSiteId];
+            @set_time_limit(150);
+        }
+
         try {
-            Craft::createGuzzleClient()->post($endpoint, [
+            $response = Craft::createGuzzleClient()->post($endpoint, [
                 'headers' => [
                     'Content-Type' => 'application/json',
                     'x-token' => $token,
                 ],
-                'json' => [
-                    'name' => 'afterSave',
-                    'senderClass' => 'craft\\elements\\Entry',
-                    'force' => true,
-                    'sender' => [
-                        'canonicalId' => $entry->canonicalId ?: $entry->id,
-                        'siteId' => $sourceSite->id,
-                        'ref' => $entry->ref,
-                        'isRevision' => false,
-                        'isDraft' => false,
-                    ],
-                ],
-                'timeout' => 30,
+                'json' => $payload,
+                'timeout' => $targetSiteId ? 120 : 30,
             ]);
         } catch (Throwable $e) {
             return $this->asFailure('Translate request failed: ' . $e->getMessage());
         }
 
-        return $this->asSuccess('Translation triggered.');
+        if (!$targetSiteId) {
+            return $this->asSuccess('Translation triggered.');
+        }
+
+        $body = json_decode((string) $response->getBody(), true);
+        $results = is_array($body['results'] ?? null) ? $body['results'] : null;
+
+        // An older craft-translate ignores `wait`/`targetSiteIds` and has
+        // already translated every site in this one request - tell the
+        // button to stop instead of re-running the whole thing per site.
+        if ($results === null) {
+            return $this->asSuccess('Translation finished.', ['complete' => true]);
+        }
+
+        foreach ($results as $result) {
+            if (empty($result['ok'])) {
+                return $this->asFailure($result['error'] ?? 'Translation failed.');
+            }
+        }
+
+        return $this->asSuccess('Translation saved.');
     }
 }

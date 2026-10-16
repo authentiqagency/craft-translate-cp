@@ -8,6 +8,8 @@ use craft\base\Model;
 use craft\base\Plugin as BasePlugin;
 use craft\elements\Entry;
 use craft\events\DefineHtmlEvent;
+use craft\helpers\ElementHelper;
+use craft\helpers\Json;
 use yii\base\Event;
 
 /**
@@ -71,35 +73,90 @@ class Plugin extends BasePlugin
             $entryId = $entry->canonicalId ?: $entry->id;
             $view = Craft::$app->getView();
 
+            // Every other site this entry exists in - the button translates
+            // them one by one so it can show progress until the last is saved.
+            $targetSites = [];
+
+            foreach (ElementHelper::supportedSitesForElement($entry) as $siteInfo) {
+                $site = Craft::$app->getSites()->getSiteById($siteInfo['siteId']);
+
+                if ($site && $site->id !== $entry->siteId) {
+                    $targetSites[] = ['id' => $site->id, 'name' => $site->name];
+                }
+            }
+
+            $targetSitesJson = Json::encode($targetSites);
+            $messages = Json::encode([
+                'translating' => Craft::t('translate', 'Translating {site} ({current}/{total})…'),
+                'finished' => Craft::t('translate', 'Translation finished: {sites}. Reload the page to see the changes.'),
+                'failed' => Craft::t('translate', 'Translation failed for {sites}'),
+            ]);
+
             $view->registerJs(<<<JS
 (function() {
     var btn = document.getElementById('translate-now-btn');
     if (!btn) return;
-    btn.addEventListener('click', function(e) {
-        e.preventDefault();
-        btn.classList.add('loading');
-        btn.disabled = true;
-        Craft.sendActionRequest('POST', 'translate/translate/trigger', {
-            data: { entryId: {$entryId} }
-        }).then(function(response) {
-            Craft.cp.displaySuccess((response.data && response.data.message) || 'Translation triggered.');
-        }).catch(function(error) {
-            Craft.cp.displayError((error.response && error.response.data && error.response.data.message) || 'Translation failed.');
-        }).finally(function() {
-            btn.classList.remove('loading');
-            btn.disabled = false;
+    var label = btn.querySelector('.label');
+    var spinner = btn.querySelector('.spinner');
+    var originalLabel = label.textContent;
+    var sites = {$targetSitesJson};
+    var messages = {$messages};
+
+    var format = function(template, params) {
+        return template.replace(/\{(\w+)\}/g, function(match, key) {
+            return params[key] !== undefined ? params[key] : match;
         });
+    };
+
+    btn.addEventListener('click', async function(e) {
+        e.preventDefault();
+        if (btn.disabled) return;
+        btn.disabled = true;
+        spinner.classList.remove('hidden');
+
+        var done = [];
+        var failed = [];
+
+        for (var i = 0; i < sites.length; i++) {
+            var site = sites[i];
+            label.textContent = format(messages.translating, { site: site.name, current: i + 1, total: sites.length });
+
+            try {
+                var response = await Craft.sendActionRequest('POST', 'translate/translate/trigger', {
+                    data: { entryId: {$entryId}, siteId: site.id }
+                });
+                done.push(site.name);
+                if (response.data && response.data.complete) {
+                    done = sites.map(function(s) { return s.name; });
+                    break;
+                }
+            } catch (error) {
+                var message = (error.response && error.response.data && error.response.data.message) || 'Translation failed.';
+                failed.push(site.name + ': ' + message);
+            }
+        }
+
+        spinner.classList.add('hidden');
+        label.textContent = originalLabel;
+        btn.disabled = false;
+
+        if (failed.length) {
+            Craft.cp.displayError(format(messages.failed, { sites: failed.join('; ') }));
+        }
+        if (done.length) {
+            Craft.cp.displaySuccess(format(messages.finished, { sites: done.join(', ') }));
+        }
     });
 })();
 JS);
 
             $event->html .= $view->renderString(<<<TWIG
                 <button type="button" id="translate-now-btn" class="btn">
-                    <div class="inline-flex">
+                    <div class="inline-flex" style="align-items: center; gap: 8px;">
+                        <div class="spinner hidden" style="width: 16px; height: 16px;">
+                            <span class="visually-hidden">{{ "Loading"|t('app') }}</span>
+                        </div>
                         <div class="label">{{ "Translate now"|t('translate') }}</div>
-                    </div>
-                    <div class="spinner spinner-absolute">
-                        <span class="visually-hidden">{{ "Loading"|t('app') }}</span>
                     </div>
                 </button>
                 TWIG
