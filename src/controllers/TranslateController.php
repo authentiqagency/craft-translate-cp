@@ -142,6 +142,11 @@ class TranslateController extends Controller
             @set_time_limit(150);
         }
 
+        // The call below can take up to two minutes. PHP locks the session
+        // for as long as a request holds it, so without this every other CP
+        // request of this user (autosave, save, ...) would wait for it.
+        Craft::$app->getSession()->close();
+
         try {
             $response = Craft::createGuzzleClient()->post($endpoint, [
                 'headers' => [
