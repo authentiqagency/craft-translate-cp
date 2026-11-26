@@ -116,6 +116,7 @@ class Plugin extends BasePlugin
 
         var done = [];
         var failed = [];
+        var skipped = [];
 
         for (var i = 0; i < sites.length; i++) {
             var site = sites[i];
@@ -126,6 +127,9 @@ class Plugin extends BasePlugin
                     data: { entryId: {$entryId}, siteId: site.id }
                 });
                 done.push(site.name);
+                if (response.data && Array.isArray(response.data.skipped)) {
+                    skipped = skipped.concat(response.data.skipped);
+                }
                 if (response.data && response.data.complete) {
                     done = sites.map(function(s) { return s.name; });
                     break;
@@ -146,6 +150,11 @@ class Plugin extends BasePlugin
         if (done.length) {
             Craft.cp.displaySuccess(format(messages.finished, { sites: done.join(', ') }));
         }
+        // Saved, but these fields were too long to fit - shown as errors so
+        // they stay on screen until dismissed instead of fading out.
+        skipped.forEach(function(message) {
+            Craft.cp.displayError(message);
+        });
     });
 })();
 JS);

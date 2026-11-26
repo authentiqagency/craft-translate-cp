@@ -175,6 +175,36 @@ class TranslateController extends Controller
             }
         }
 
-        return $this->asSuccess('Translation saved.');
+        return $this->asSuccess('Translation saved.', ['skipped' => $this->skippedFieldMessages($results)]);
+    }
+
+    /**
+     * craft-translate leaves out a field whose translation is longer than
+     * the field allows (e.g. a Meta Title over its character limit) instead
+     * of failing the whole save - the editor has to fill those in by hand.
+     *
+     * @return string[]
+     */
+    private function skippedFieldMessages(array $results): array
+    {
+        $messages = [];
+
+        foreach ($results as $result) {
+            $site = Craft::$app->getSites()->getSiteById((int) ($result['siteId'] ?? 0));
+
+            foreach ($result['skippedFields'] ?? [] as $skipped) {
+                $handle = (string) ($skipped['field'] ?? '');
+                $field = $handle !== '' ? Craft::$app->getFields()->getFieldByHandle($handle) : null;
+
+                $messages[] = Craft::t('translate', '{field} ({site}) not translated: the translation is too long ({length}/{max} characters). Please add it by hand.', [
+                    'field' => $field?->name ?? $handle,
+                    'site' => $site?->name ?? ($result['locale'] ?? ''),
+                    'length' => (int) ($skipped['length'] ?? 0),
+                    'max' => (int) ($skipped['maxLength'] ?? 0),
+                ]);
+            }
+        }
+
+        return $messages;
     }
 }
