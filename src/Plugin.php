@@ -10,6 +10,7 @@ use craft\elements\Entry;
 use craft\events\DefineHtmlEvent;
 use craft\helpers\ElementHelper;
 use craft\helpers\Json;
+use craft\helpers\StringHelper;
 use yii\base\Event;
 
 /**
@@ -73,33 +74,40 @@ class Plugin extends BasePlugin
             $entryId = $entry->canonicalId ?: $entry->id;
             $view = Craft::$app->getView();
 
-            // Every other site this entry exists in - the button translates
-            // them one by one so it can show progress until the last is saved.
+            // Every other site this entry exists in, limited to the target
+            // languages from the settings (none set = all) - the button
+            // translates them one by one so it can show progress until the
+            // last is saved.
             $targetSites = [];
 
             foreach (ElementHelper::supportedSitesForElement($entry) as $siteInfo) {
                 $site = Craft::$app->getSites()->getSiteById($siteInfo['siteId']);
 
-                if ($site && $site->id !== $entry->siteId) {
+                if ($site && $site->id !== $entry->siteId && $settings->isTargetLanguage($site->language)) {
                     $targetSites[] = ['id' => $site->id, 'name' => $site->name];
                 }
             }
 
-            $targetSitesJson = Json::encode($targetSites);
+            if ($targetSites === []) {
+                return;
+            }
+
             $messages = Json::encode([
                 'translating' => Craft::t('translate', 'Translating {site} ({current}/{total})'),
                 'finished' => Craft::t('translate', 'Translation finished: {sites}. Reload the page to see the changes.'),
                 'failed' => Craft::t('translate', 'Translation failed for {sites}'),
             ]);
 
+            // Bound once per page via event delegation. The entry id and its
+            // target sites are read from the clicked button group, not from
+            // this closure: the same page can show several editors (an entry
+            // opened in a slideout on top of another one), and Craft moves the
+            // disclosure menu to the end of <body>.
             $view->registerJs(<<<JS
 (function() {
-    var btn = document.getElementById('translate-now-btn');
-    if (!btn) return;
-    var label = btn.querySelector('.label');
-    var spinner = btn.querySelector('.spinner');
-    var originalLabel = label.textContent;
-    var sites = {$targetSitesJson};
+    if (window.translateNowBound) return;
+    window.translateNowBound = true;
+
     var messages = {$messages};
 
     var format = function(template, params) {
@@ -108,11 +116,21 @@ class Plugin extends BasePlugin
         });
     };
 
-    btn.addEventListener('click', async function(e) {
-        e.preventDefault();
-        if (btn.disabled) return;
-        btn.disabled = true;
-        spinner.style.display = 'inline-flex';
+    var setBusy = function(group, busy) {
+        group.setAttribute('data-busy', busy ? '1' : '');
+        var btn = group.querySelector('.translate-now-btn');
+        var menuBtn = group.querySelector('.menubtn');
+        btn.disabled = busy;
+        if (menuBtn) menuBtn.disabled = busy;
+        btn.querySelector('.spinner').style.display = busy ? 'inline-flex' : 'none';
+        if (!busy) btn.querySelector('.label').textContent = btn.getAttribute('data-label');
+    };
+
+    var translate = async function(group, sites) {
+        if (group.getAttribute('data-busy') === '1' || !sites.length) return;
+        var entryId = Number(group.getAttribute('data-entry-id'));
+        var label = group.querySelector('.translate-now-btn .label');
+        setBusy(group, true);
 
         var done = [];
         var failed = [];
@@ -124,7 +142,7 @@ class Plugin extends BasePlugin
 
             try {
                 var response = await Craft.sendActionRequest('POST', 'translate/translate/trigger', {
-                    data: { entryId: {$entryId}, siteId: site.id }
+                    data: { entryId: entryId, siteId: site.id }
                 });
                 done.push(site.name);
                 if (response.data && Array.isArray(response.data.skipped)) {
@@ -140,9 +158,7 @@ class Plugin extends BasePlugin
             }
         }
 
-        spinner.style.display = 'none';
-        label.textContent = originalLabel;
-        btn.disabled = false;
+        setBusy(group, false);
 
         if (failed.length) {
             Craft.cp.displayError(format(messages.failed, { sites: failed.join('; ') }));
@@ -155,23 +171,81 @@ class Plugin extends BasePlugin
         skipped.forEach(function(message) {
             Craft.cp.displayError(message);
         });
-    });
+    };
+
+    var sitesOf = function(group) {
+        try {
+            return JSON.parse(group.getAttribute('data-sites')) || [];
+        } catch (e) {
+            return [];
+        }
+    };
+
+    // Capture phase, so Craft's own menu handling can't swallow the click
+    document.addEventListener('click', function(e) {
+        var target = e.target instanceof Element ? e.target : null;
+        if (!target) return;
+
+        // Main button: every target language, as before
+        var btn = target.closest('.translate-now-btn');
+        if (btn) {
+            e.preventDefault();
+            var group = btn.closest('.translate-now');
+            translate(group, sitesOf(group));
+            return;
+        }
+
+        // Menu item: one language only. The menu lives at the end of <body>,
+        // so it names its button group by id.
+        var item = target.closest('[data-translate-site-id]');
+        if (item) {
+            e.preventDefault();
+            var menu = item.closest('[data-translate-group]');
+            var group = menu && document.getElementById(menu.getAttribute('data-translate-group'));
+            if (!group) return;
+            var menuBtn = group.querySelector('.menubtn');
+            var disclosure = menuBtn && window.jQuery ? jQuery(menuBtn).data('disclosureMenu') : null;
+            if (disclosure) disclosure.hide();
+            var siteId = Number(item.getAttribute('data-translate-site-id'));
+            translate(group, sitesOf(group).filter(function(s) { return s.id === siteId; }));
+        }
+    }, true);
 })();
 JS);
 
+            // Unique per render, so two editors on one page never share ids
+            $groupId = 'translate-now-' . $entryId . '-' . StringHelper::randomString(6);
+
             $event->html .= $view->renderString(<<<TWIG
-                <button type="button" id="translate-now-btn" class="btn">
-                    <div class="inline-flex" style="align-items: center; gap: 8px;">
-                        <div class="label">{{ "Translate now"|t('translate') }}</div>
-                        {# Craft hides any .spinner inside a .btn that isn't .loading
-                           (which would also hide the label), so this one is shown
-                           and hidden via an inline display style instead. #}
-                        <div class="spinner" style="display: none; --size: 14px; width: 14px; height: 14px;">
-                            <span class="visually-hidden">{{ "Loading"|t('app') }}</span>
+                <div id="{{ groupId }}" class="btngroup translate-now" data-entry-id="{{ entryId }}" data-sites="{{ sites|json_encode|e('html_attr') }}">
+                    <button type="button" class="btn translate-now-btn" data-label="{{ "Translate now"|t('translate') }}">
+                        <div class="inline-flex" style="align-items: center; gap: 8px;">
+                            <div class="label">{{ "Translate now"|t('translate') }}</div>
+                            {# Craft hides any .spinner inside a .btn that isn't .loading
+                               (which would also hide the label), so this one is shown
+                               and hidden via an inline display style instead. #}
+                            <div class="spinner" style="display: none; --size: 14px; width: 14px; height: 14px;">
+                                <span class="visually-hidden">{{ "Loading"|t('app') }}</span>
+                            </div>
                         </div>
-                    </div>
-                </button>
-                TWIG
+                    </button>
+                    {% if sites|length > 1 %}
+                        <button type="button" class="btn menubtn" aria-controls="{{ groupId }}-menu" data-disclosure-trigger aria-label="{{ 'Translate into one language'|t('translate') }}" title="{{ 'Translate into one language'|t('translate') }}"></button>
+                        <div id="{{ groupId }}-menu" class="menu menu--disclosure" data-translate-group="{{ groupId }}">
+                            <ul>
+                                {% for site in sites %}
+                                    <li>
+                                        <button type="button" class="menu-item" data-translate-site-id="{{ site.id }}">
+                                            {{ 'Only {site}'|t('translate', {site: site.name}) }}
+                                        </button>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    {% endif %}
+                </div>
+                TWIG,
+                ['sites' => $targetSites, 'entryId' => $entryId, 'groupId' => $groupId]
             );
         });
     }

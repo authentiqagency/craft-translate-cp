@@ -74,9 +74,38 @@ class Settings extends Model
      */
     public array $excludedSections = [];
 
+    /**
+     * Site languages the button translates into. Empty means every
+     * language the entry exists in (the behaviour before this setting
+     * existed), so projects that never set it keep working unchanged.
+     *
+     * @var string[]
+     */
+    public array $targetLanguages = [];
+
     public function getProviders(): array
     {
         return self::PROVIDERS;
+    }
+
+    public function setAttributes($values, $safeOnly = true): void
+    {
+        // A checkbox select with nothing checked posts an empty string
+        foreach (['excludedSections', 'targetLanguages'] as $name) {
+            if (array_key_exists($name, $values) && !is_array($values[$name])) {
+                $values[$name] = array_values(array_filter((array) $values[$name]));
+            }
+        }
+
+        parent::setAttributes($values, $safeOnly);
+    }
+
+    /**
+     * Whether the button may translate into a site with this language.
+     */
+    public function isTargetLanguage(string $language): bool
+    {
+        return $this->targetLanguages === [] || in_array($language, $this->targetLanguages, true);
     }
 
     public function getParsedEndpointUrl(): string

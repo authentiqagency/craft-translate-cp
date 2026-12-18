@@ -123,6 +123,15 @@ class TranslateController extends Controller
         // run is done. One site (translate + Craft save) stays well under the
         // timeouts; all sites in one request didn't.
         $targetSiteId = Craft::$app->getRequest()->getBodyParam('siteId');
+
+        if ($targetSiteId) {
+            $targetSite = Craft::$app->getSites()->getSiteById((int) $targetSiteId);
+
+            if (!$targetSite || !$settings->isTargetLanguage($targetSite->language)) {
+                return $this->asFailure('This language is not enabled for translation - check the plugin settings.');
+            }
+        }
+
         $payload = [
             'name' => 'afterSave',
             'senderClass' => 'craft\\elements\\Entry',

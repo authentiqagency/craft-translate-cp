@@ -59,8 +59,14 @@ Panel:
   craft-translate side, not here.
 - **Source Language** - the site language considered the translation
   source. Defaults to `de`.
+- **Target Languages** - site languages the button translates into. Leave
+  all unchecked (the default) to translate into every language the entry
+  exists in - the behaviour before this setting existed.
 - **Excluded Sections** - comma-separated section handles to never show the
   button on (e.g. a staff directory).
+
+With more than one target language, an arrow next to the button opens a
+menu to translate into a single language ("Only FR") instead of all of them.
 
 Note: this setting only affects the manual **"Translate now"** button. The
 automatic on-save translation is fired by the separate `craftcms/webhooks`

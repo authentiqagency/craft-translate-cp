@@ -53,6 +53,15 @@
 }) }}
 
 {{ forms.checkboxSelectField({
+    label: 'Target Languages'|t('translate'),
+    instructions: 'Languages the button translates into. Leave all unchecked to translate into every language.'|t('translate'),
+    name: 'targetLanguages',
+    options: languageOptions|filter(option => option.value != settings.sourceLanguage),
+    values: settings.targetLanguages,
+    errors: settings.getErrors('targetLanguages'),
+}) }}
+
+{{ forms.checkboxSelectField({
     label: 'Excluded Sections'|t('translate'),
     instructions: 'Sections to never show the button on - e.g. a staff directory whose names/personal fields shouldn\'t be machine translated.'|t('translate'),
     name: 'excludedSections',
